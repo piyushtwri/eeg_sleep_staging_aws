@@ -1,0 +1,10 @@
+# data (download with `make data`)
+data/
+# local environments and caches
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+# large model checkpoints (small deployable artifacts are committed)
+models/*.pt

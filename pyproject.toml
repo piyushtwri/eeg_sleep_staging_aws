@@ -1,0 +1,32 @@
+[project]
+name = "sleepstage"
+version = "0.1.0"
+description = "Single-channel EEG sleep-stage classifier (Sleep-EDF Expanded) served on AWS"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy>=2.0",
+    "scipy>=1.13",
+    "pandas>=2.2",
+    "mne>=1.8",
+    "scikit-learn>=1.5",
+    "lightgbm>=4.5",
+    "requests>=2.32",
+]
+
+[project.optional-dependencies]
+cnn = ["torch>=2.4"]
+viz = ["matplotlib>=3.9"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
