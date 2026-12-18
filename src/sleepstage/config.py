@@ -1,14 +1,15 @@
 """Project-wide constants."""
 
 from pathlib import Path
+import os
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = ROOT / "data"
 RAW_DIR = DATA_DIR / "raw" / "sleep-cassette"
 PROCESSED_DIR = DATA_DIR / "processed"
-MODELS_DIR = ROOT / "models"
+# MODELS_DIR = ROOT / "models"
 REPORTS_DIR = ROOT / "reports"
-
+MODELS_DIR = Path(os.environ.get("SLEEPSTAGE_MODELS_DIR", ROOT / "models"))
 # PhysioNet's official open-data mirror on AWS (same files as physionet.org).
 MIRROR_URL = "https://physionet-open.s3.amazonaws.com"
 MIRROR_PREFIX = "sleep-edfx/1.0.0/sleep-cassette/"

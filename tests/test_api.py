@@ -31,7 +31,7 @@ def test_predict_returns_one_stage_per_epoch():
 
 
 # parametrize = run the same test once per value in the list
-@pytest.mark.parametrize("n_samples", [3, EPOCH_SAMPLES * (MIN_EPOCHS - 1)])
+@pytest.mark.parametrize("n_samples", [0, 3, 2999, 9 * 3000])
 def test_predict_rejects_too_short_signal(n_samples):
     resp = client.post("/predict", json={"signal": [0.0] * n_samples})
     assert resp.status_code == 422
