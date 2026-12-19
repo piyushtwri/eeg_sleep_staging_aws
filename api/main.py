@@ -20,8 +20,8 @@ MIN_EPOCHS =10
 app = FastAPI(title= "Sleep-Staging API", version=__version__)
 
 class PredictRequest(BaseModel):
-    signal: list[float]=Field(..., description="FPz-cz EEG in mirovolts")
-    sfreq: float=Field(100, description="samplin frequency")
+    signal: list[float]=Field(..., description="Fpz-Cz EEG signal in microvolts")
+    sfreq: float=Field(100, description="Sampling rate in Hz")
 
 class PredictResponse(BaseModel):
     model: str

@@ -3,9 +3,36 @@
 Classifies each 30-second epoch of a night's EEG (Fpz-Cz) into one of five sleep
 stages (W, N1, N2, N3, REM), trained on the public
 [Sleep-EDF Expanded](https://physionet.org/content/sleep-edfx/1.0.0/) dataset.
-The end goal is a containerised API deployed on AWS with CI/CD. See the [roadmap](#roadmap).
+The model is served as a FastAPI service in a Docker container on **AWS Lambda behind
+API Gateway**, and every push to `main` is tested and deployed by **GitHub Actions using
+OIDC** (no stored AWS keys).
 
-> **Status:** step 1 of 4 is done (data pipeline and models). The API and AWS deployment come next.
+**Live API:** https://t7ivdpm88l.execute-api.ap-southeast-2.amazonaws.com/docs
+(interactive docs; throttled to 5 requests/s, so the first call after a quiet period
+takes a few seconds while Lambda starts).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    client["Client<br/>(curl, Python, /docs)"] -->|HTTPS| apigw["API Gateway<br/>HTTP API, throttled"]
+    apigw --> lambda["AWS Lambda<br/>container image:<br/>FastAPI + Lambda Web Adapter"]
+    lambda -->|"s3:GetObject<br/>(least-privilege role)"| s3[("S3<br/>models/v1/lgbm.txt")]
+    lambda --> logs["CloudWatch Logs"]
+    subgraph cicd["CI/CD on push to main"]
+        gh["GitHub Actions<br/>ruff + pytest"] -->|"OIDC: short-lived credentials"| ecr[("ECR<br/>image tagged with commit SHA")]
+        ecr -->|update-function-code| lambda
+    end
+```
+
+| Component | Why |
+|---|---|
+| **Lambda (container image)** | Pay per request and nothing when idle, which suits a demo. The [Lambda Web Adapter](https://github.com/aws/aws-lambda-web-adapter) runs the unchanged FastAPI app, so the same image runs locally with `docker run` |
+| **API Gateway (HTTP API)** | HTTPS endpoint and request throttling (5 req/s, burst 10) to cap cost |
+| **S3** | Model artifacts are versioned separately from code (`models/v1/`). A new model needs no image rebuild |
+| **ECR** | Private registry with vulnerability scanning on push |
+| **IAM** | Two least-privilege roles, kept as code in [`infra/`](infra/). The Lambda role can only read `models/*` in one bucket and write its own logs. The GitHub deploy role can only push to one ECR repository and update one function, and only from this repo's `main` branch |
+| **Budgets** | Monthly cost alert |
 
 ## Results
 
@@ -43,15 +70,46 @@ These numbers are copied from [`reports/RESULTS.md`](reports/RESULTS.md), which
 | Split | 54 / 8 / 16 subjects for train / validation / test, with a fixed seed |
 | Features | Welch PSD (4 s windows): absolute and relative power in 7 bands, band ratios, spectral entropy, edge frequencies, Hjorth parameters and amplitude statistics (30 per epoch). These are z-scored within each night and combined with ±2 neighbouring epochs, giving 180 features (the raw values plus 5 z-scored copies) |
 | LightGBM | Multiclass, balanced class weights, early stopping on the validation subjects |
-| 1D-CNN | 5 conv layers, 230k parameters, input of 3 consecutive epochs (90 s) normalised per night. Weighted cross-entropy, AdamW, early stopping on validation κ. Exported to ONNX for lightweight serving |
+| 1D-CNN | 5 conv layers, 230k parameters, input of 3 consecutive epochs (90 s) normalised per night. Weighted cross-entropy, AdamW, early stopping on validation κ. Exported to ONNX (not served yet; the API uses LightGBM) |
 
-## Reproduce
+## Using the API
+
+```bash
+URL=https://t7ivdpm88l.execute-api.ap-southeast-2.amazonaws.com
+
+curl "$URL/health"
+# {"status":"ok","version":"0.1.0","model_source":"s3://.../models/v1", ...}
+```
+
+`POST /predict` takes Fpz-Cz EEG in microvolts and returns one stage per 30-second epoch
+(at least 10 epochs; any sampling rate, resampled to 100 Hz):
+
+```bash
+curl -X POST "$URL/predict" -H "Content-Type: application/json" \
+     -d '{"signal": [ ...at least 30000 values... ], "sfreq": 100}'
+# {"model":"lgbm","epoch_sec":30.0,"n_epochs":20,"stages":["W","N2","N2",...]}
+```
+
+[`scripts/try_predict.py`](scripts/try_predict.py) sends 10 minutes of a real Sleep-EDF
+recording (`API_URL=$URL python scripts/try_predict.py`). `POST /predict/edf` accepts an EDF upload.
+On AWS, requests are limited to about 6 MB by Lambda, so whole-night EDF files only work
+when running the container locally.
+
+## Run locally
+
+```bash
+docker build -t sleepstage-api .
+docker run --rm -p 8080:8080 -v "$PWD/models:/app/models" sleepstage-api
+# open http://127.0.0.1:8080/docs
+```
+
+## Reproduce the models
 
 Requires Python 3.12.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -e ".[cnn,viz,dev]"
+pip install -e ".[cnn,viz,dev,api]"
 python -m sleepstage.download     # 7.6 GB from PhysioNet's open-data mirror on AWS
 python -m sleepstage.data         # 30 s epochs -> data/processed/*.npz
 python -m sleepstage.train_lgbm   # about 3 min on 4 CPU cores
@@ -64,18 +122,19 @@ pytest
 
 ```
 src/sleepstage/   download, epoching, features, split, training and evaluation code
+api/              FastAPI service (/health, /predict, /predict/edf)
+infra/            IAM trust and permission policies (JSON)
+.github/workflows CI/CD: lint, test, build, push to ECR, deploy to Lambda, smoke test
 models/           deployable artifacts: lgbm.txt, cnn.onnx
 reports/          metrics (JSON), confusion matrices, RESULTS.md, split.json
 tests/            unit tests (pytest)
 ```
 
-## Roadmap
+## Possible next steps
 
-1. ✅ Data pipeline, LightGBM baseline and 1D-CNN with subject-wise evaluation
-2. FastAPI service (`/predict`, `/health`) in Docker
-3. AWS deployment: ECR, Lambda container image behind API Gateway, model artifact in S3,
-   least-privilege IAM and a billing alarm
-4. GitHub Actions CI/CD with OIDC (no stored AWS keys), plus an architecture diagram and live demo
+- Upload whole-night EDF files directly to S3 with a pre-signed URL, so they avoid the Lambda request limit
+- Serve the 1D-CNN through ONNX Runtime alongside LightGBM
+- Sequence models over many epochs, which typically help N1 and N3
 
 ## Data and citation
 
