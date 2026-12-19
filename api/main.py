@@ -1,18 +1,19 @@
-from fastapi import FastAPI, HTTPException, UploadFile
-from pydantic import BaseModel, Field   
-from sleepstage import __version__
-from sleepstage.data import to_epochs 
-from sleepstage.config import MODELS_DIR, EPOCH_SEC, STAGES
-from sleepstage.features import recording_features
-import lightgbm as lgb
-from functools import lru_cache
-import numpy as np
-import tempfile
-from pathlib import Path
-import mne
 import os
-import boto3
+import tempfile
+from functools import lru_cache
+from pathlib import Path
 
+import boto3
+import lightgbm as lgb
+import mne
+import numpy as np
+from fastapi import FastAPI, HTTPException, UploadFile
+from pydantic import BaseModel, Field
+
+from sleepstage import __version__
+from sleepstage.config import EPOCH_SEC, MODELS_DIR, STAGES
+from sleepstage.data import to_epochs
+from sleepstage.features import recording_features
 
 MIN_EPOCHS =10
 
@@ -87,8 +88,10 @@ def predict_edf(file: UploadFile, channel: str = "EEG Fpz-Cz") -> PredictRespons
         path.write_bytes(file.file.read())
         try:
             raw = mne.io.read_raw_edf(path, include=[channel], preload=True, verbose="ERROR")
+        # MNE raises many different exception types for unreadable files;
+        # turn all of them into a clean 400 for the caller.
         except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"could not read EDF: {exc}")
+            raise HTTPException(status_code=400, detail=f"could not read EDF: {exc}") from exc
         if channel not in raw.ch_names:
             raise HTTPException(status_code=422, detail=f"channel {channel!r} not found in the file")
         signal_uv = raw.get_data(picks=channel)[0] * 1e6  # volts -> microvolts

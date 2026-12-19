@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from api.main import MIN_EPOCHS, app
+from api.main import app
 from sleepstage.config import EPOCH_SAMPLES, STAGES
 
 client = TestClient(app)  # calls the app directly, no server needed
