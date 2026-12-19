@@ -8,3 +8,4 @@ __pycache__/
 .ruff_cache/
 # large model checkpoints (small deployable artifacts are committed)
 models/*.pt
+response.json
