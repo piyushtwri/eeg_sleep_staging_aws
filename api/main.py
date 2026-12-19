@@ -10,6 +10,8 @@ import numpy as np
 import tempfile
 from pathlib import Path
 import mne
+import os
+import boto3
 
 
 MIN_EPOCHS =10
@@ -26,14 +28,37 @@ class PredictResponse(BaseModel):
     n_epochs:int
     stages: list[str]
 
+# If set (e.g. s3://my-bucket/models/v1), model files are downloaded from S3 on
+# first use; otherwise they are read from the local models/ folder.
+MODEL_S3_URI = os.environ.get("MODEL_S3_URI")
+
+
+def model_path(name: str) -> Path:
+    if not MODEL_S3_URI:
+        return MODELS_DIR / name
+    bucket, _, prefix = MODEL_S3_URI.removeprefix("s3://").partition("/")
+    local = Path(tempfile.gettempdir()) / "models" / name  # /tmp is writable on Lambda
+    if not local.exists():
+        local.parent.mkdir(parents=True, exist_ok=True)
+        boto3.client("s3").download_file(bucket, f"{prefix}/{name}", str(local))
+    return local
+
+
 @lru_cache
 def load_lgbm() -> lgb.Booster:
-    return lgb.Booster(model_file=str(MODELS_DIR/ "lgbm.txt"))
+    return lgb.Booster(model_file=str(model_path("lgbm.txt")))
 
 @app.get("/health")
 def health() -> dict:
-    models=[p.name for p in MODELS_DIR.glob("*") if p.is_file()]
-    return {"status": "ok", "version": __version__, "models_available": models}
+    # Local mode: the models/ folder. S3 mode: files downloaded to /tmp so far.
+    folder = Path(tempfile.gettempdir()) / "models" if MODEL_S3_URI else MODELS_DIR
+    models = sorted(p.name for p in folder.glob("*") if p.is_file())
+    return {
+        "status": "ok",
+        "version": __version__,
+        "model_source": MODEL_S3_URI or "local",
+        "models_available": models,
+    }
 
 def stage_epochs(epochs: np.ndarray) -> PredictResponse:
     """Shared by both endpoints: epochs in, one stage per epoch out."""

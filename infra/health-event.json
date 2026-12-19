@@ -1,0 +1,26 @@
+{
+  "version": "2.0",
+  "routeKey": "$default",
+  "rawPath": "/health",
+  "rawQueryString": "",
+  "headers": { "host": "localhost", "user-agent": "manual-test" },
+  "requestContext": {
+    "accountId": "123456789012",
+    "apiId": "manualtest",
+    "domainName": "localhost",
+    "domainPrefix": "localhost",
+    "http": {
+      "method": "GET",
+      "path": "/health",
+      "protocol": "HTTP/1.1",
+      "sourceIp": "127.0.0.1",
+      "userAgent": "manual-test"
+    },
+    "requestId": "manual-test-1",
+    "routeKey": "$default",
+    "stage": "$default",
+    "time": "19/Dec/2026:08:00:00 +0000",
+    "timeEpoch": 1797667200000
+  },
+  "isBase64Encoded": false
+}
